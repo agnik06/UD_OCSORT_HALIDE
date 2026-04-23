@@ -53,7 +53,7 @@ public class MainActivity extends AppCompatActivity {
 
         Utils.verifyPermissions(this, PERMISSIONS_LIST, MULTIPLE_PERMISSIONS);
 
-        VZGlobals.getSegmenter(VZImageSegmenter.MODE_CLS, "/vendor/etc/saiv/image_understanding/db/unified_detector/model.info");
+        VZGlobals.getSegmenter(VZImageSegmenter.MODE_OD, "/vendor/etc/saiv/image_understanding/db/unified_detector/model.info");
 
         ImageButton cameraInputButton = (ImageButton)findViewById(R.id.camera_input);
         cameraInputButton.setOnClickListener(new View.OnClickListener() {

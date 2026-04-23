@@ -20,7 +20,7 @@ public class VZImageSegmenter {
     private native boolean initializeJNI(int mode, String model_base_path);
     private native boolean executeJNI(ByteBuffer bitmap_buffer, int width, int height, int angular_rotation, int color_format, int mode);
     private native boolean executeWithFilenameJNI(ByteBuffer bitmap_buffer, int width, int height, int angular_rotation, int color_format, int mode, int zoomtype,String file_name); //For dumping raws
-    private native boolean executeWithTrackJNI(ByteBuffer bitmap_buffer, int width, int height, int angular_rotation, int color_format, int mode);
+    private native boolean executeWithTrackJNI(ByteBuffer bitmap_buffer, int width, int height, int angular_rotation, int color_format, int mode, int zoomType);
     private native String  getBoxInfosJNI(int mode);
     private native String executeStartTackingJNI(ByteBuffer bitmap_buffer, int width, int height, int angular_rotation, int orieneation, int color_format, int mode, int touchX, int touchY);
     private native String executeKeepTrackingJNI(ByteBuffer bitmap_buffer, int angular_rotation,int mode);
@@ -116,7 +116,7 @@ public class VZImageSegmenter {
         image_byte_buffer = ByteBuffer.allocateDirect(bitmap_buffer.length);
         image_byte_buffer.put(bitmap_buffer);
         Log.d("TAG","Going to JNI");
-        boolean execute_status = executeWithTrackJNI(image_byte_buffer, width, height, angular_rotation, color_format, mode);
+        boolean execute_status = executeWithTrackJNI(image_byte_buffer, width, height, angular_rotation, color_format, mode, 0);
         // boolean execute_status = executeWithFilenameJNI(image_byte_buffer, width, height, angular_rotation, color_format, mode, 0, file_name);
         Log.d(TAG,"Outside JNI");
         image_byte_buffer.clear();

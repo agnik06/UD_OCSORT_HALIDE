@@ -83,7 +83,7 @@ public class BatchTestActivity extends AppCompatActivity {
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
 
 
-        object_detector = VZGlobals.getSegmenter(VZImageSegmenter.MODE_CLS, "/vendor/etc/saiv/image_understanding/db/unified_detector/model.info");
+        object_detector = VZGlobals.getSegmenter(VZImageSegmenter.MODE_OD, "/vendor/etc/saiv/image_understanding/db/unified_detector/model.info");
 
         super.onCreate(savedInstanceState);
         /*super.setInfo("Select the folder with images\n\n" +

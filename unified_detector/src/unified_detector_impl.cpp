@@ -771,23 +771,28 @@ std::tuple<std::vector<unified_detector::BoundingBox>, std::vector<unified_detec
      std::vector<unified_detector::BoundingBox> trackboxes = std::get<0>(track_n_non_track_boxes);
      
      // Convert trackboxes to Eigen::MatrixXf format for OCSort
-     Eigen::MatrixXf dets(trackboxes.size(), 5);
+     // OCSort::update expects 6 columns: [x1, y1, x2, y2, score, class_id]
+     Eigen::MatrixXf dets(trackboxes.size(), 6);
      for (size_t i = 0; i < trackboxes.size(); ++i) {
          dets(i, 0) = trackboxes[i].location.left;
          dets(i, 1) = trackboxes[i].location.top;
          dets(i, 2) = trackboxes[i].location.right;
          dets(i, 3) = trackboxes[i].location.bottom;
          dets(i, 4) = trackboxes[i].score;
+         dets(i, 5) = static_cast<float>(trackboxes[i].tag_id);
      }
-     
+
+     LOGV("VZ Debug: execute_with_tracking zoom_type=[%d], trackboxes.size=[%zu]",
+          static_cast<int>(zoom_type), trackboxes.size());
+
      // Update OCSort trackers
      std::vector<Eigen::RowVectorXf> tracks;
-     if(zoom_type == UNIFIED_DETECTOR_EXECUTE_PARAM::ZoomType::NORMAL){
-         // execute normal OCSort tracker update
-         tracks = normal_ocsort_tracker->update(dets);
-     }else if(zoom_type == UNIFIED_DETECTOR_EXECUTE_PARAM::ZoomType::ZOOM){
+     if(zoom_type == UNIFIED_DETECTOR_EXECUTE_PARAM::ZoomType::ZOOM){
          // execute zoom OCSort tracker update
          tracks = zoom_ocsort_tracker->update(dets);
+     }else{
+         // NORMAL and ANY_ZOOM (and any other value) fall back to normal tracker
+         tracks = normal_ocsort_tracker->update(dets);
      }
      LOGV("VZ Debug: #tracks size execute : [%zu]" , tracks.size());
      std::string pets("pets");
@@ -819,10 +824,12 @@ std::tuple<std::vector<unified_detector::BoundingBox>, std::vector<unified_detec
                  }
              }
              
-             if (best_idx != -1) {
-                 detector_box = tracked_boxes[best_idx];
-                 tracked_boxes.erase(tracked_boxes.begin() + best_idx);
+             if (best_idx == -1) {
+                 LOGV("VZ Debug: execute_with_tracking: track_id=[%d] has no matching detector box in this frame, skipping", track_id);
+                 continue;
              }
+             detector_box = tracked_boxes[best_idx];
+             tracked_boxes.erase(tracked_boxes.begin() + best_idx);
              
              unified_detector::Rectangle avgResultBox;
              int index = 0;
