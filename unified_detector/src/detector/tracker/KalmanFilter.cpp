@@ -31,7 +31,11 @@ namespace ocsort {
         P_prior = P;
     }
     void KalmanFilterNew::update(Eigen::VectorXf* z_) {
-        history_obs.push_back(z_);
+        if (z_ == nullptr) {
+            history_obs.push_back(nullptr);
+        } else {
+            history_obs.push_back(std::make_shared<Eigen::VectorXf>(*z_));
+        }
         if (z_ == nullptr) {
             if (true == observed) freeze();
             observed = false;
@@ -115,6 +119,9 @@ namespace ocsort {
                     }
                 }
             }
+            if (secondLastNotNullIndex == -1 || lastNotNullIndex == -1) {
+                return;
+            }
             double time_gap = lastNotNullIndex - secondLastNotNullIndex;
             double x1 = box1[0];
             double x2 = box2[0];
@@ -122,8 +129,8 @@ namespace ocsort {
             double y2 = box2[1];
             double w1 = std::sqrt(box1[2] * box1[3]);
             double h1 = std::sqrt(box1[2] / box1[3]);
-            double w2 = std::sqrt(box1[2] * box1[3]);
-            double h2 = std::sqrt(box1[2] / box1[3]);
+            double w2 = std::sqrt(box2[2] * box2[3]);
+            double h2 = std::sqrt(box2[2] / box2[3]);
             double dx = (x2 - x1) / time_gap;
             double dy = (y1 - y2) / time_gap;
             double dw = (w2 - w1) / time_gap;
