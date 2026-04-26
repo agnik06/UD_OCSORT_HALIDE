@@ -36,6 +36,14 @@ namespace ocsort {
         } else {
             history_obs.push_back(std::make_shared<Eigen::VectorXf>(*z_));
         }
+        // Cap history_obs growth: unfreeze() only ever needs the last few non-null
+        // entries, and max_age=30 means a tracker is erased long before this matters.
+        // 100 gives ample headroom and prevents unbounded memory growth on long videos.
+        constexpr size_t HISTORY_OBS_CAP = 100;
+        if (history_obs.size() > HISTORY_OBS_CAP) {
+            history_obs.erase(history_obs.begin(),
+                              history_obs.begin() + (history_obs.size() - HISTORY_OBS_CAP));
+        }
         if (z_ == nullptr) {
             if (true == observed) freeze();
             observed = false;

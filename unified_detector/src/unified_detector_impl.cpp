@@ -35,6 +35,10 @@
      normal_ocsort_tracker = 0;
      zoom_ocsort_tracker = 0;
      m_frame_number =0;
+     // Pre-reserve capacity to avoid per-frame vector reallocations
+     result_boxes.reserve(32);
+     prev_frame_pet_result_boxes.reserve(8);
+     movingAvgVec.reserve(16);
  }
  UnifiedDetectorImpl::~UnifiedDetectorImpl(){
   LOGV("VZ Debug: DeInit : UnifiedDetector");
