@@ -240,7 +240,11 @@
      
      bool detector_execute(char* image_buffer, int width, int height, int image_rotation, unified_detector::UnifiedDetector::UNIFIED_DETECTOR_EXECUTE_PARAM::ImageFormat image_format,UNIFIED_DETECTOR_MODE::Mode mode, bool& need_to_run_classifier, char* file_name=0);
      bool classifier_execute(char* image_buffer, int width, int height, int image_rotation, unified_detector::UnifiedDetector::UNIFIED_DETECTOR_EXECUTE_PARAM::ImageFormat image_format, UNIFIED_DETECTOR_MODE::Mode mode, char* file_name=0);
-     std::tuple<std::vector<unified_detector::BoundingBox>, std::vector<unified_detector::BoundingBox>, std::vector<unified_detector::BoundingBox>> get_tracking_non_tracking_boxes(std::vector<unified_detector::BoundingBox> detector_boxes);
+     // Pass input by const ref + output vectors by reference to avoid tuple/vector copies in hot path.
+     // Drops the redundant duplicate that the previous tuple-version returned.
+     void get_tracking_non_tracking_boxes(const std::vector<unified_detector::BoundingBox>& detector_boxes,
+                                          std::vector<unified_detector::BoundingBox>& tracker_boxes,
+                                          std::vector<unified_detector::BoundingBox>& non_track_boxes);
 
      //Vex changes
      std::vector<std::string> vex_tags_str;

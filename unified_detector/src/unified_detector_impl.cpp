@@ -732,21 +732,24 @@ bool UnifiedDetectorImpl::execute(UNIFIED_DETECTOR_MODE::Mode mode, char* data, 
   return false;
 
 }
-std::tuple<std::vector<unified_detector::BoundingBox>, std::vector<unified_detector::BoundingBox>, std::vector<unified_detector::BoundingBox>> UnifiedDetectorImpl::get_tracking_non_tracking_boxes(std::vector<unified_detector::BoundingBox> detector_boxes){
-  std::vector<unified_detector::BoundingBox> tracker_boxes;
-  std::vector<unified_detector::BoundingBox> non_track_boxes;
-  std::vector<unified_detector::BoundingBox> boxes_to_track;
-  for(int i=0; i<detector_boxes.size(); i++){
+void UnifiedDetectorImpl::get_tracking_non_tracking_boxes(const std::vector<unified_detector::BoundingBox>& detector_boxes,
+                                                          std::vector<unified_detector::BoundingBox>& tracker_boxes,
+                                                          std::vector<unified_detector::BoundingBox>& non_track_boxes){
+  tracker_boxes.clear();
+  non_track_boxes.clear();
+  tracker_boxes.reserve(detector_boxes.size());
+  non_track_boxes.reserve(detector_boxes.size());
+  for(size_t i=0; i<detector_boxes.size(); i++){
       if(detector_boxes[i].tag_id == PETFACE_ID || detector_boxes[i].tag_id == PET_ID){ //Pet Detector case Model class 8 -> PetFace , 11 -> PET
+#ifdef DUMPBOX
         LOGV("VZ Debug Det Label execute_with_tracking:[%s], Det Coord:left:[%d],top:[%d],right:[%d],bottom:[%d], score:[%f]", \
         detector_boxes[i].tag.c_str(), detector_boxes[i].location.left, detector_boxes[i].location.top, detector_boxes[i].location.right, detector_boxes[i].location.bottom, detector_boxes[i].score);
+#endif
         tracker_boxes.push_back(detector_boxes[i]);
-        boxes_to_track.push_back(detector_boxes[i]);
       }else{
           non_track_boxes.push_back(detector_boxes[i]);
       }
   }
-  return std::make_tuple(tracker_boxes, boxes_to_track, non_track_boxes);
 }
  
  bool UnifiedDetectorImpl::execute_with_tracking(char* image_buffer, int width, int height, int image_rotation, UNIFIED_DETECTOR_EXECUTE_PARAM::ImageFormat image_format, UNIFIED_DETECTOR_MODE::Mode mode, UNIFIED_DETECTOR_EXECUTE_PARAM::ZoomType zoom_type, char* file_name){
@@ -771,9 +774,15 @@ std::tuple<std::vector<unified_detector::BoundingBox>, std::vector<unified_detec
          zoom_ocsort_tracker = new ocsort::OCSort(track_thresh, max_age, 1 /* min_hits */, iou_threshold, delta_t, "iou", 0.2, false);
      }
     
-     auto track_n_non_track_boxes = get_tracking_non_tracking_boxes(result_boxes);  
-     std::vector<unified_detector::BoundingBox> trackboxes = std::get<0>(track_n_non_track_boxes);
-     
+     // Reuse storage between calls — no per-frame heap allocs for these vectors
+     static thread_local std::vector<unified_detector::BoundingBox> trackboxes;
+     static thread_local std::vector<unified_detector::BoundingBox> non_tracked_boxes;
+     get_tracking_non_tracking_boxes(result_boxes, trackboxes, non_tracked_boxes);
+
+     // Cache class-name strings — avoids 2 std::string heap allocs per frame
+     static const std::string pets("pets");
+     static const std::string petface("petface");
+
      // Convert trackboxes to Eigen::MatrixXf format for OCSort
      // OCSort::update expects 6 columns: [x1, y1, x2, y2, score, class_id]
      Eigen::MatrixXf dets(trackboxes.size(), 6);
@@ -792,17 +801,18 @@ std::tuple<std::vector<unified_detector::BoundingBox>, std::vector<unified_detec
      // Update OCSort trackers
      std::vector<Eigen::RowVectorXf> tracks;
      if(zoom_type == UNIFIED_DETECTOR_EXECUTE_PARAM::ZoomType::ZOOM){
-         // execute zoom OCSort tracker update
          tracks = zoom_ocsort_tracker->update(dets);
      }else{
-         // NORMAL and ANY_ZOOM (and any other value) fall back to normal tracker
          tracks = normal_ocsort_tracker->update(dets);
      }
      LOGV("VZ Debug: #tracks size execute : [%zu]" , tracks.size());
-     std::string pets("pets");
-     std::string petface("petface");
-     std::vector<unified_detector::BoundingBox> tracked_boxes = std::get<1>(track_n_non_track_boxes);
-     std::vector<unified_detector::BoundingBox> non_tracked_boxes = std::get<2>(track_n_non_track_boxes);
+
+     // tracked_boxes is the same content as trackboxes (the duplicate from the old tuple is gone).
+     // We use bool-mark-as-claimed instead of vector::erase to avoid O(N^2) erasures.
+     const std::vector<unified_detector::BoundingBox>& tracked_boxes = trackboxes;
+     static thread_local std::vector<bool> tracked_box_claimed;
+     tracked_box_claimed.assign(tracked_boxes.size(), false);
+
      result_boxes.clear();
      movingAvg tempTrackedBox;
      for (const auto& track : tracks) {
@@ -810,12 +820,13 @@ std::tuple<std::vector<unified_detector::BoundingBox>, std::vector<unified_detec
              int track_id = static_cast<int>(track(4));
              float tx1 = track(0), ty1 = track(1), tx2 = track(2), ty2 = track(3);
              float score = 0.0f; // Default score
-             
-             // Find the best matching detection box for this track
+
+             // Find the best matching detection box for this track (skip already-claimed)
              unified_detector::BoundingBox detector_box;
              int best_idx = -1;
              float best_dist = std::numeric_limits<float>::max();
              for (size_t j = 0; j < tracked_boxes.size(); j++) {
+                 if (tracked_box_claimed[j]) continue;
                  float dx1 = tx1 - tracked_boxes[j].location.left;
                  float dy1 = ty1 - tracked_boxes[j].location.top;
                  float dx2 = tx2 - tracked_boxes[j].location.right;
@@ -827,13 +838,13 @@ std::tuple<std::vector<unified_detector::BoundingBox>, std::vector<unified_detec
                      score = tracked_boxes[j].score;
                  }
              }
-             
+
              if (best_idx == -1) {
                  LOGV("VZ Debug: execute_with_tracking: track_id=[%d] has no matching detector box in this frame, skipping", track_id);
                  continue;
              }
              detector_box = tracked_boxes[best_idx];
-             tracked_boxes.erase(tracked_boxes.begin() + best_idx);
+             tracked_box_claimed[best_idx] = true; // O(1) mark — no vector erase
              
              unified_detector::Rectangle avgResultBox;
              int index = 0;

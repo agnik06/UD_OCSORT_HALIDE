@@ -44,30 +44,43 @@ namespace ocsort {
         auto inds_low = confs.array() > 0.1;
         auto inds_high = confs.array() < det_thresh;
         auto inds_second = inds_low && inds_high;
-        Eigen::Matrix<float, Eigen::Dynamic, 6> dets_second;
         Eigen::Matrix<bool, 1, Eigen::Dynamic> remain_inds = (confs.array() > det_thresh);
-        Eigen::Matrix<float, Eigen::Dynamic, 6> dets_first;
+        // Pre-size to upper bound (= total rows) and fill, then shrink once.
+        // Avoids O(N^2) memory traffic from per-iteration conservativeResize.
+        Eigen::Matrix<float, Eigen::Dynamic, 6> dets_first(output_results.rows(), 6);
+        Eigen::Matrix<float, Eigen::Dynamic, 6> dets_second(output_results.rows(), 6);
+        int dets_first_count = 0;
+        int dets_second_count = 0;
         for (int i = 0; i < output_results.rows(); i++) {
             if (true == inds_second(i)) {
-                dets_second.conservativeResize(dets_second.rows() + 1, Eigen::NoChange);
-                dets_second.row(dets_second.rows() - 1) = output_results.row(i);
+                dets_second.row(dets_second_count++) = output_results.row(i);
             }
             if (true == remain_inds(i)) {
-                dets_first.conservativeResize(dets_first.rows() + 1, Eigen::NoChange);
-                dets_first.row(dets_first.rows() - 1) = output_results.row(i);
+                dets_first.row(dets_first_count++) = output_results.row(i);
             }
         }
-        Eigen::MatrixXf trks = Eigen::MatrixXf::Zero(trackers.size(), 5);
+        dets_first.conservativeResize(dets_first_count, Eigen::NoChange);
+        dets_second.conservativeResize(dets_second_count, Eigen::NoChange);
+        // Reuse cached matrices instead of allocating fresh per frame.
+        // resize() preserves capacity and is a no-op if size unchanged.
+        const int n_trk = static_cast<int>(trackers.size());
+        cached_trks_.resize(n_trk, 5);
+        cached_velocities_.resize(n_trk, 2);
+        cached_last_boxes_.resize(n_trk, 5);
+        cached_k_observations_.resize(n_trk, 5);
+        // Use references to the cached matrices so the rest of the function
+        // reads identically to the original code path.
+        Eigen::MatrixXf& trks = cached_trks_;
+        Eigen::MatrixXf& velocities = cached_velocities_;
+        Eigen::MatrixXf& last_boxes = cached_last_boxes_;
+        Eigen::MatrixXf& k_observations = cached_k_observations_;
         std::vector<int> to_del;
         std::vector<Eigen::RowVectorXf> ret;
         for (int i = 0; i < trks.rows(); i++) {
             Eigen::RowVectorXf pos = trackers[i].predict();
             trks.row(i) << pos(0), pos(1), pos(2), pos(3), 0;
         }
-        Eigen::MatrixXf velocities = Eigen::MatrixXf::Zero(trackers.size(), 2);
-        Eigen::MatrixXf last_boxes = Eigen::MatrixXf::Zero(trackers.size(), 5);
-        Eigen::MatrixXf k_observations = Eigen::MatrixXf::Zero(trackers.size(), 5);
-        for (int i = 0; i < trackers.size(); i++) {
+        for (int i = 0; i < n_trk; i++) {
             velocities.row(i) = trackers[i].velocity;
             last_boxes.row(i) = trackers[i].last_observation;
             k_observations.row(i) = k_previous_obs(trackers[i].observations, trackers[i].age, delta_t);
