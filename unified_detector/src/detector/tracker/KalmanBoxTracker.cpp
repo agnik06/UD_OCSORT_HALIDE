@@ -76,8 +76,9 @@ namespace ocsort {
         age += 1;
         if (time_since_update > 0) hit_streak = 0;
         time_since_update += 1;
-        history.push_back(convert_x_to_bbox(kf->x));
-        return convert_x_to_bbox(kf->x);
+        Eigen::RowVectorXf bbox = convert_x_to_bbox(kf->x);   // call once
+        history.push_back(bbox);
+        return bbox;                                           // return the cached value
     }
     Eigen::VectorXf KalmanBoxTracker::get_state() {
         return convert_x_to_bbox(kf->x);

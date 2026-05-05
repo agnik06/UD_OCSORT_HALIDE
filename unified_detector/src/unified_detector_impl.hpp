@@ -192,6 +192,9 @@
      bool init_done;
      ImplCallback impl_init_cb;
      int m_frame_number;
+     // Tracking performance metrics
+     long long cumulative_tracking_time = 0;
+     long long video_start_time = 0;
 
      SRIBSnapWrapper *classifier_snap_wrapper = NULL;
      SRIBSnapWrapper *detector_snap_wrapper = NULL;

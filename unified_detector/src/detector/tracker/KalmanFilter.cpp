@@ -3,21 +3,22 @@
 namespace ocsort {
     KalmanFilterNew::KalmanFilterNew() {};
     KalmanFilterNew::KalmanFilterNew(int dim_x_, int dim_z_) {
-        dim_x = dim_x_;
-        dim_z = dim_z_;
-        x = Eigen::VectorXf::Zero(dim_x_, 1);
-        P = Eigen::MatrixXf::Identity(dim_x_, dim_x_);
-        Q = Eigen::MatrixXf::Identity(dim_x_, dim_x_);
-        B = Eigen::MatrixXf::Identity(dim_x_, dim_x_);
-        F = Eigen::MatrixXf::Identity(dim_x_, dim_x_);
-        H = Eigen::MatrixXf::Zero(dim_z_, dim_x_);
-        R = Eigen::MatrixXf::Identity(dim_z_, dim_z_);
-        M = Eigen::MatrixXf::Zero(dim_x_, dim_z_);
-        z = Eigen::VectorXf::Zero(dim_z_, 1);
-        K = Eigen::MatrixXf::Zero(dim_x_, dim_z_);
-        y = Eigen::VectorXf::Zero(dim_x_, 1);
-        S = Eigen::MatrixXf::Zero(dim_z_, dim_z_);
-        SI = Eigen::MatrixXf::Zero(dim_z_, dim_z_);
+        // dim_x_ and dim_z_ are accepted for API compatibility but ignored:
+        // matrices are now fixed at 7 and 4 (compile-time).
+        (void)dim_x_; (void)dim_z_;
+        x.setZero();
+        P.setIdentity();
+        Q.setIdentity();
+        B.setIdentity();
+        F.setIdentity();
+        H.setZero();
+        R.setIdentity();
+        M.setZero();
+        z.setZero();
+        K.setZero();
+        y.setZero();
+        S.setZero();
+        SI.setZero();
 
         x_prior = x;
         P_prior = P;
@@ -47,23 +48,25 @@ namespace ocsort {
         if (z_ == nullptr) {
             if (true == observed) freeze();
             observed = false;
-            z = Eigen::VectorXf::Zero(dim_z, 1);
+            z.setZero();
             x_post = x;
             P_post = P;
-            y = Eigen::VectorXf::Zero(dim_z, 1);
+            y.setZero();
             return;
         }
         if (false == observed) unfreeze();
         observed = true;
-        y = *z_ - H * x;
-        auto PHT = P * H.transpose();
+        // *z_ is dynamic; copy into fixed-size measurement vector.
+        Eigen::Matrix<float, 4, 1> z_fixed = *z_;
+        y = z_fixed - H * x;
+        Eigen::Matrix<float, 7, 4> PHT = P * H.transpose();
         S = H * PHT + R;
         SI = S.inverse();
         K = PHT * SI;
         x = x + K * y;
-        auto I_KH = I - K * H;
+        Eigen::Matrix<float, 7, 7> I_KH = I - K * H;
         P = ((I_KH * P) * I_KH.transpose()) + ((K * R) * K.transpose());
-        z = *z_;
+        z = z_fixed;
         x_post = x;
         P_post = P;
     }
@@ -151,15 +154,15 @@ namespace ocsort {
                 double h = h1 + (i + 1) * dh;
                 double s = w * h;
                 double r = w / (h * 1.0);
-                Eigen::VectorXf new_box(4, 1);
+                Eigen::Matrix<float, 4, 1> new_box;
                 new_box << x, y, s, r;
                 this->y = new_box - this->H * this->x;
-                auto PHT = this->P * this->H.transpose();
+                Eigen::Matrix<float, 7, 4> PHT = this->P * this->H.transpose();
                 this->S = this->H * PHT + this->R;
                 this->SI = (this->S).inverse();
                 this->K = PHT * this->SI;
                 this->x = this->x + this->K * this->y;
-                auto I_KH = this->I - this->K * this->H;
+                Eigen::Matrix<float, 7, 7> I_KH = this->I - this->K * this->H;
                 this->P = ((I_KH * this->P) * I_KH.transpose()) + ((this->K * this->R) * (this->K).transpose());
                 this->z = new_box;
                 this->x_post = this->x;

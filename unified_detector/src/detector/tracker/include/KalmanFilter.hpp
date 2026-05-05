@@ -15,19 +15,21 @@ namespace ocsort {
         void freeze();
         void unfreeze();
         KalmanFilterNew& operator=(const KalmanFilterNew&) = delete;
+        
+        EIGEN_MAKE_ALIGNED_OPERATOR_NEW
 
     public:
         int dim_z = 4;
         int dim_x = 7;
         int dim_u = 0;
         /// state: This is the Kalman state variable [7,1].
-        Eigen::VectorXf x;
+        Eigen::Matrix<float, 7, 1> x;
         // P: Covariance matrix. Initially declared as an identity matrix. Data type is float. [7,7].
-        Eigen::MatrixXf P;
+        Eigen::Matrix<float, 7, 7> P;
         // Q: Process noise covariance matrix. [7,7].
-        Eigen::MatrixXf Q;
+        Eigen::Matrix<float, 7, 7> Q;
         // B: Control matrix. Not used in target tracking. [n,n].
-        Eigen::MatrixXf B;
+        Eigen::Matrix<float, 7, 7> B;
         // F: Prediction matrix / state transition matrix. [7,7].
         Eigen::Matrix<float, 7, 7> F;
         // H: Observation model / matrix. [4,7].
@@ -37,27 +39,27 @@ namespace ocsort {
         // _alpha_sq: Fading memory control, controlling the update weight. Float.
         float _alpha_sq = 1.0;
         // M: Measurement matrix, converting state vector x to measurement vector z. [7,4]. It has the opposite effect of matrix H.
-        Eigen::MatrixXf M;
+        Eigen::Matrix<float, 7, 4> M;
         // z: Measurement vector. [4,1].
-        Eigen::VectorXf z;
+        Eigen::Matrix<float, 4, 1> z;
         /* The following variables are intermediate variables used in calculations */
         // K: Kalman gain. [7,4].
-        Eigen::MatrixXf K;
+        Eigen::Matrix<float, 7, 4> K;
         // y: Measurement residual. [4,1].
-        Eigen::MatrixXf y;
+        Eigen::Matrix<float, 4, 1> y;
         // S: Measurement residual covariance.
-        Eigen::MatrixXf S;
+        Eigen::Matrix<float, 4, 4> S;
         // SI: Transpose of measurement residual covariance (simplified for subsequent calculations).
-        Eigen::MatrixXf SI;
+        Eigen::Matrix<float, 4, 4> SI;
         // Identity matrix of size [dim_x,dim_x], used for convenient calculations. This cannot be changed.
-        const Eigen::MatrixXf I = Eigen::MatrixXf::Identity(dim_x, dim_x);
+        const Eigen::Matrix<float, 7, 7> I = Eigen::Matrix<float, 7, 7>::Identity();
         // There will always be a copy of x, P after predict() is called.
         // If there is a need to assign values between two Eigen matrices, the precondition is that they should be initialized properly, as this ensures that the number of columns and rows are compatible.
-        Eigen::VectorXf x_prior;
-        Eigen::MatrixXf P_prior;
+        Eigen::Matrix<float, 7, 1> x_prior;
+        Eigen::Matrix<float, 7, 7> P_prior;
         // there will always be a copy of x,P after update() is called
-        Eigen::VectorXf x_post;
-        Eigen::MatrixXf P_post;
+        Eigen::Matrix<float, 7, 1> x_post;
+        Eigen::Matrix<float, 7, 7> P_post;
         // keeps all observations. When there is a 'z', it is directly pushed back.
         std::vector<std::shared_ptr<Eigen::VectorXf>> history_obs;
         // The following is newly added by ocsort.
@@ -71,24 +73,24 @@ namespace ocsort {
         Therefore, here we will use a structure to save variables.
         */
         struct Data {
-            Eigen::VectorXf x;
-            Eigen::MatrixXf P;
-            Eigen::MatrixXf Q;
-            Eigen::MatrixXf B;
-            Eigen::MatrixXf F;
-            Eigen::MatrixXf H;
-            Eigen::MatrixXf R;
+            Eigen::Matrix<float, 7, 1> x;
+            Eigen::Matrix<float, 7, 7> P;
+            Eigen::Matrix<float, 7, 7> Q;
+            Eigen::Matrix<float, 7, 7> B;
+            Eigen::Matrix<float, 7, 7> F;
+            Eigen::Matrix<float, 4, 7> H;
+            Eigen::Matrix<float, 4, 4> R;
             float _alpha_sq = 1.;
-            Eigen::MatrixXf M;
-            Eigen::VectorXf z;
-            Eigen::MatrixXf K;
-            Eigen::MatrixXf y;
-            Eigen::MatrixXf S;
-            Eigen::MatrixXf SI;
-            Eigen::VectorXf x_prior;
-            Eigen::MatrixXf P_prior;
-            Eigen::VectorXf x_post;
-            Eigen::MatrixXf P_post;
+            Eigen::Matrix<float, 7, 4> M;
+            Eigen::Matrix<float, 4, 1> z;
+            Eigen::Matrix<float, 7, 4> K;
+            Eigen::Matrix<float, 4, 1> y;
+            Eigen::Matrix<float, 4, 4> S;
+            Eigen::Matrix<float, 4, 4> SI;
+            Eigen::Matrix<float, 7, 1> x_prior;
+            Eigen::Matrix<float, 7, 7> P_prior;
+            Eigen::Matrix<float, 7, 1> x_post;
+            Eigen::Matrix<float, 7, 7> P_post;
             std::vector<std::shared_ptr<Eigen::VectorXf>> history_obs;
             bool observed = false;
             // The following is to determine whether the data has been saved due to freezing.

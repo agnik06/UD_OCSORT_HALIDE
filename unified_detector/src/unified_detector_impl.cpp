@@ -752,18 +752,23 @@ void UnifiedDetectorImpl::get_tracking_non_tracking_boxes(const std::vector<unif
   }
 }
  
- bool UnifiedDetectorImpl::execute_with_tracking(char* image_buffer, int width, int height, int image_rotation, UNIFIED_DETECTOR_EXECUTE_PARAM::ImageFormat image_format, UNIFIED_DETECTOR_MODE::Mode mode, UNIFIED_DETECTOR_EXECUTE_PARAM::ZoomType zoom_type, char* file_name){
-  std::lock_guard<std::mutex> guard(this->execute_tracking_mtx);
-  LOGV("execute_with_tracking: image_rotation : [%d], width : [%d], height : [%d], image_format: [%d], mode : [%d]",image_rotation,width,height,image_format, static_cast<int>(mode));
-  if (!this->init_done) {
-      LOGV("VZ Debug: Execute called without proper init completion. Execute aborted !");
-      return false;
-  }
-  else if(width <=0 || height <= 0){
-    LOGV("Image meta data is not proper.. image width : %d, image height : %d",width,height);
-    return false;
-  }
-  auto start_time = CURRENT_TIME;
+  bool UnifiedDetectorImpl::execute_with_tracking(char* image_buffer, int width, int height, int image_rotation, UNIFIED_DETECTOR_EXECUTE_PARAM::ImageFormat image_format, UNIFIED_DETECTOR_MODE::Mode mode, UNIFIED_DETECTOR_EXECUTE_PARAM::ZoomType zoom_type, char* file_name){
+   std::lock_guard<std::mutex> guard(this->execute_tracking_mtx);
+   LOGV("execute_with_tracking: image_rotation : [%d], width : [%d], height : [%d], image_format: [%d], mode : [%d]",image_rotation,width,height,image_format, static_cast<int>(mode));
+   if (!this->init_done) {
+       LOGV("VZ Debug: Execute called without proper init completion. Execute aborted !");
+       return false;
+   }
+   else if(width <=0 || height <= 0){
+     LOGV("Image meta data is not proper.. image width : %d, image height : %d",width,height);
+     return false;
+   }
+   // Initialize video start time for the first frame
+   if (m_frame_number == 0) {
+       video_start_time = CURRENT_TIME;
+       cumulative_tracking_time = 0;
+   }
+   auto start_time = CURRENT_TIME;
   bool execute_status = execute(image_buffer,width,height,image_rotation, image_format,false,mode,zoom_type,file_name);
   m_frame_number++;
   if(execute_status){
@@ -800,11 +805,20 @@ void UnifiedDetectorImpl::get_tracking_non_tracking_boxes(const std::vector<unif
 
      // Update OCSort trackers
      std::vector<Eigen::RowVectorXf> tracks;
+     // Measure pure tracking time
+     auto tracking_start_time = CURRENT_TIME;
      if(zoom_type == UNIFIED_DETECTOR_EXECUTE_PARAM::ZoomType::ZOOM){
          tracks = zoom_ocsort_tracker->update(dets);
      }else{
          tracks = normal_ocsort_tracker->update(dets);
      }
+     auto tracking_end_time = CURRENT_TIME;
+     long long tracking_time = tracking_end_time - tracking_start_time;
+     cumulative_tracking_time += tracking_time;
+     
+     // Log tracking performance metrics
+     LOGV("VZ Debug: Tracking time for frame %d: %lld ms", m_frame_number, tracking_time);
+     LOGV("VZ Debug: Cumulative tracking time: %lld ms", cumulative_tracking_time);
      LOGV("VZ Debug: #tracks size execute : [%zu]" , tracks.size());
 
      // tracked_boxes is the same content as trackboxes (the duplicate from the old tuple is gone).
@@ -941,6 +955,7 @@ void UnifiedDetectorImpl::get_tracking_non_tracking_boxes(const std::vector<unif
     }
     auto execute_finish = CURRENT_TIME;
         LOGV("VZ Debug: Execute with tracking: Total time taken: %lld ms",execute_finish - start_time);
+        LOGV("VZ Debug: Video processing frame %d, cumulative tracking time: %lld ms", m_frame_number, cumulative_tracking_time);
      return true;
  }
  
