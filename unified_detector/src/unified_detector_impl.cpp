@@ -362,7 +362,21 @@
 #endif //DUMPBOX
   std::string detector = "detector";
   auto preprocess_start_time = CURRENT_TIME;
-  cv::Mat image = preprocess_image(image_buffer, width, height, target_width, target_height, image_rotation, image_format);
+
+  // ------------------------------------------------------------------
+  //  Fused preprocess + normalize. Runs through Halide AOT when
+  //  USE_HALIDE_PREPROCESS is defined AND input is NV21/NV12 @ 384x384;
+  //  falls back to OpenCV preprocess_image + normalize_image otherwise.
+  //  See src/utils/halide_preprocess.cpp.
+  // ------------------------------------------------------------------
+  DetectorPreprocessResult prep;
+  if (!preprocess_detector_input_halide(image_buffer, width, height,
+                                        target_width, target_height,
+                                        image_rotation, image_format, prep)) {
+      LOGV("VZ Debug: detector preprocess_detector_input_halide failed");
+      return false;
+  }
+  cv::Mat image = prep.bgr_u8;
   //bool forward_pass_status = this->detector_net->forward_pass(image, detector);
   #ifdef DUMPBOX //Input image with detector boxes ; need to keep tese dumps on always
   {
@@ -374,11 +388,10 @@
       if(-1 == chmod(buffer,0777)){
         LG << "no chmod";
       }
-                  
+
   }
 #endif //DUMPBOX
-  cv::Mat target_image;
-  target_image = normalize_image(image, {128.0,128.0,128.0}, {1.0,1.0,1.0});
+  cv::Mat target_image = prep.input_f32;
   std::vector<snap::DataBuffer> inputs, outputs;
   snap_utils::prepare_snap_input(target_image, inputs, 384,384,3, this->detector_compute_unit, detector);
   #ifdef TESTING

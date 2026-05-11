@@ -104,4 +104,24 @@ bool checkSimilarColor(const cv::Mat &img);
  cv::Mat get_cropped_image(cv::Mat image, unified_detector::Rectangle crop_rect);
  cv::Mat& cropResizeBGR(char* image, int width, int height, int left, int top, int right, int bottom, int target_width, int target_height, cv::Mat& preprocessed_image);
  cv::Mat normalize_image(cv::Mat uchar_image, std::vector<float> means, std::vector<float> scales);
+
+// =============================================================================
+//  Detector preprocessing helper — Halide-accelerated when USE_HALIDE_PREPROCESS
+//  is defined and the input is NV21/NV12 at 384x384, OpenCV fallback otherwise.
+//
+//  Implementation: src/utils/halide_preprocess.cpp
+// =============================================================================
+struct DetectorPreprocessResult {
+    cv::Mat bgr_u8;     // 384x384 CV_8UC3 — used by DUMPBOX dumps and ROI code.
+    cv::Mat input_f32;  // 384x384 CV_32FC3 — fed directly to SNAP (NHWC interleaved,
+                        //                    value = bgr - 128.0f).
+};
+
+bool preprocess_detector_input_halide(
+    char* image_buffer, int width, int height,
+    int target_width, int target_height,
+    int image_rotation,
+    unified_detector::UnifiedDetector::UNIFIED_DETECTOR_EXECUTE_PARAM::ImageFormat image_format,
+    DetectorPreprocessResult& result);
+
  #endif //__IMAGE_UTILS__
